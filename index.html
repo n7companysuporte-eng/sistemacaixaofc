@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Estoque App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+  --roxo:#6d28d9;
+  --roxo2:#8b5cf6;
+  --bg:#f5f3ff;
+  --card:#ffffff;
+  --cinza:#e5e7eb;
+  --texto:#1f2937;
+  --vermelho:#dc2626;
+}
+
+*{margin:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{background:var(--bg);color:var(--texto)}
+
+header{
+  background:linear-gradient(135deg,var(--roxo),var(--roxo2));
+  padding:20px;
+  color:white;
+  border-radius:0 0 28px 28px;
+}
+
+.container{max-width:480px;margin:auto;padding:16px}
+
+.card{
+  background:var(--card);
+  border-radius:20px;
+  padding:16px;
+  margin-bottom:16px;
+  box-shadow:0 8px 20px rgba(0,0,0,.08);
+}
+
+h2{font-size:15px;margin-bottom:10px}
+
+input,select{
+  width:100%;
+  padding:11px;
+  border-radius:14px;
+  border:1px solid var(--cinza);
+  margin-bottom:10px;
+}
+
+button{
+  width:100%;
+  padding:12px;
+  border-radius:16px;
+  border:none;
+  background:var(--roxo);
+  color:white;
+  font-weight:600;
+}
+
+.produto{
+  background:var(--bg);
+  padding:12px;
+  border-radius:16px;
+  margin-bottom:8px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.produto small{font-size:12px;color:#6b7280}
+.produto strong.baixo{color:var(--vermelho)}
+
+.acoes button{
+  background:none;border:none;font-size:18px;margin-left:6px
+}
+
+.kpis{
+  display:flex;justify-content:space-between;margin-bottom:10px
+}
+
+.kpi{
+  background:var(--bg);
+  border-radius:16px;
+  padding:12px;
+  width:48%;
+}
+
+.kpi span{font-size:12px;color:#6b7280}
+.kpi strong{font-size:20px}
+
+.log{
+  font-size:13px;
+  padding:8px 0;
+  border-bottom:1px solid var(--cinza);
+  display:flex;
+  justify-content:space-between;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>📦 Controle de Estoque</h1>
+  <p style="font-size:13px;opacity:.9">App simples, profissional e inteligente</p>
+</header>
+
+<div class="container">
+
+  <!-- CADASTRO -->
+  <div class="card">
+    <h2>Cadastrar produto</h2>
+    <input id="nome" placeholder="Nome do produto">
+    <input id="categoria" placeholder="Categoria">
+    <input id="quantidade" type="number" placeholder="Quantidade inicial">
+    <input id="minimo" type="number" placeholder="Estoque mínimo">
+    <button onclick="addProduto()">Adicionar produto</button>
+  </div>
+
+  <!-- LISTA -->
+  <div class="card">
+    <h2>Produtos</h2>
+    <select id="filtroCat" onchange="render()"></select>
+    <div id="lista"></div>
+  </div>
+
+  <!-- DASH -->
+  <div class="card">
+    <h2>Resumo</h2>
+    <div class="kpis">
+      <div class="kpi"><span>Produtos</span><br><strong id="totalProd">0</strong></div>
+      <div class="kpi"><span>Críticos</span><br><strong id="criticos">0</strong></div>
+    </div>
+    <canvas id="grafico"></canvas>
+  </div>
+
+  <!-- HISTÓRICO -->
+  <div class="card">
+    <h2>Histórico</h2>
+    <div id="logs"></div>
+  </div>
+
+</div>
+
+<script>
+let produtos=JSON.parse(localStorage.getItem("produtos"))||[];
+let logs=JSON.parse(localStorage.getItem("logs"))||[];
+
+function hoje(){return new Date().toLocaleDateString();}
+
+function salvar(){
+  localStorage.setItem("produtos",JSON.stringify(produtos));
+  localStorage.setItem("logs",JSON.stringify(logs));
+  render();
+}
+
+function addProduto(){
+  produtos.push({
+    nome:nome.value,
+    cat:categoria.value,
+    qtd:+quantidade.value,
+    min:+minimo.value,
+    data:hoje()
+  });
+  logs.unshift({txt:`📦 ${nome.value} cadastrado`,data:hoje()});
+  nome.value=categoria.value=quantidade.value=minimo.value="";
+  salvar();
+}
+
+function mover(i,v){
+  produtos[i].qtd+=v;
+  logs.unshift({txt:`${v>0?"➕":"➖"} ${produtos[i].nome}`,data:hoje()});
+  salvar();
+}
+
+function removerProduto(i){
+  if(confirm("Remover produto?")){
+    logs.unshift({txt:`🗑 ${produtos[i].nome} removido`,data:hoje()});
+    produtos.splice(i,1);
+    salvar();
+  }
+}
+
+function removerLog(i){
+  logs.splice(i,1);
+  salvar();
+}
+
+let chart;
+function grafico(){
+  const catTotal={};
+  produtos.forEach(p=>{
+    catTotal[p.cat]=(catTotal[p.cat]||0)+p.qtd;
+  });
+
+  const labels=Object.keys(catTotal);
+  const data=Object.values(catTotal);
+
+  if(chart)chart.destroy();
+  chart=new Chart(document.getElementById("grafico"),{
+    type:"doughnut",
+    data:{labels,datasets:[{data,backgroundColor:["#6d28d9","#8b5cf6","#a78bfa","#c4b5fd"]}]},
+    options:{plugins:{legend:{position:"bottom"}}}
+  });
+}
+
+function render(){
+  const cats=[...new Set(produtos.map(p=>p.cat))];
+  filtroCat.innerHTML=`<option value="">Todas</option>`+cats.map(c=>`<option>${c}</option>`).join("");
+
+  lista.innerHTML="";
+  let crit=0;
+
+  produtos.forEach((p,i)=>{
+    if(filtroCat.value && p.cat!==filtroCat.value)return;
+    if(p.qtd<=p.min)crit++;
+    lista.innerHTML+=`
+    <div class="produto">
+      <div>
+        <strong class="${p.qtd<=p.min?"baixo":""}">${p.nome}</strong><br>
+        <small>${p.cat} • ${p.qtd} un • ${p.data}</small>
+      </div>
+      <div class="acoes">
+        <button onclick="mover(${i},1)">➕</button>
+        <button onclick="mover(${i},-1)">➖</button>
+        <button onclick="removerProduto(${i})">🗑</button>
+      </div>
+    </div>`;
+  });
+
+  totalProd.innerText=produtos.length;
+  criticos.innerText=crit;
+
+  logsDiv.innerHTML="";
+  logs.forEach((l,i)=>{
+    logsDiv.innerHTML+=`
+    <div class="log">
+      <span>${l.txt} • ${l.data}</span>
+      <button onclick="removerLog(${i})">🗑</button>
+    </div>`;
+  });
+
+  grafico();
+}
+
+render();
+</script>
+
+</body>
+</html>
